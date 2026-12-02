@@ -15,24 +15,11 @@ Always pass them in single quotes exactly as shown (`'T' 'A' 'X'`): the agent
 name contains a space (`GST Reconciliation`), and without quotes the shell would
 split it into two arguments.
 
-Run `bash setup.sh`, every `python3 blob.py …` and every `python3 usage.py …`
-command **on its own, from the repo root, exactly in the form shown here**: no
-`cd … &&`, no pipes, no redirection, no `env`/`timeout` wrappers, nothing
-chained before or after. The repo's `.claude/settings.json` pre-approves
-exactly these command forms; any other form goes to the permission check and
-may be blocked.
-
-## 0. Claude usage at the start
-
-Before anything else:
-
-```bash
-python3 usage.py start
-```
-
-It prints one line starting `USAGE start` or `USAGE_UNAVAILABLE start`. Keep
-that line exactly as printed for the final reply (section 6). Whatever it
-prints, carry on with section 1: this line never changes the result of the run.
+Run `bash setup.sh` and every `python3 blob.py …` command **on its own, from the
+repo root, exactly in the form shown here**: no `cd … &&`, no pipes, no
+redirection, no `env`/`timeout` wrappers, nothing chained before or after. The
+repo's `.claude/settings.json` pre-approves exactly these command forms; any
+other form goes to the permission check and may be blocked.
 
 ## 1. Setup
 
@@ -157,13 +144,8 @@ Outcomes in `instructions.txt` that end the run (section 7, messages in section 
 
 ```bash
 python3 blob.py put 'T' 'A' 'X' work/out/<file>.xlsx
-python3 usage.py end
 python3 blob.py status 'T' 'A' 'X' done <credit_used> "Reconciliation completed for <period>. Report: <file>.xlsx"
 ```
-
-Run `python3 usage.py end` exactly once, immediately before `status`, and keep
-its line exactly as printed for the final reply. Whatever it prints, go on to
-`status`.
 
 `<credit_used>` is the number of months in `from_month..to_month` that had
 both a Purchase Register file and a GSTR-2B file and were reconciled. Months
@@ -243,21 +225,14 @@ The final reply is:
    in one) and put the most important first. The template note (section 3)
    is one line and comes first.
 5. The `status` line, if it was not `NOTIFIED` (section 5).
-6. Last, the `usage.py start` line and then the `usage.py end` line, each
-   exactly as printed, each on its own line, for every outcome. Leave a line
-   out only if that command was never run.
 
 ## 7. When the run stops early
 
 For every early stop, pick the result message from section 6 and run:
 
 ```bash
-python3 usage.py end
 python3 blob.py status 'T' 'A' 'X' failed 0 "<result message>"
 ```
-
-`usage.py end` runs exactly once per run, as in section 5: if it already ran,
-do not run it again.
 
 Early stops always send `0` as `credit_used`: no report was delivered. The
 backend shows the result message as the fail reason. Put the `Detail:`
@@ -278,6 +253,5 @@ at the end. Do not retry anything else.
   sheet if the template has one, otherwise in the run notes).
 - Never invent, round or plug amounts. Every figure traces to a PR or 2B row.
 - Do not print or inspect environment variables. Do not use the network except
-  through `blob.py`, `usage.py` and `setup.sh`. Never read the Claude login
-  credentials yourself; only `usage.py` does.
+  through `blob.py` and `setup.sh`.
 - Do not edit, commit or push anything in the repository outside `work/`.
