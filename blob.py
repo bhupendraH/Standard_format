@@ -43,14 +43,25 @@ Prints exactly one line and exits with:
 """
 from __future__ import annotations
 
+import json as _json
 import os
 import re
 import sys
 import time
+import urllib.error
+import urllib.request
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, Callable, Mapping, Optional
 
-import requests
+try:
+    import requests
+except ImportError:  # run_guard.py's hooks can run before setup.sh installs it
+    requests = None
+
+# Written by every valid `status` call, before the API is called. run_guard.py
+# (Stop/StopFailure hooks) reports a run only if this file does not exist.
+STATUS_MARKER = Path(__file__).resolve().parent / "work" / ".status_sent"
 
 _ID = re.compile(r"[A-Za-z0-9_-]+")
 _OUT_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9 ._()-]{0,150}\.xlsx", re.I)
@@ -251,6 +262,29 @@ def _body_status_code(resp):
         return "invalid"
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None  # urllib then raises HTTPError with the 3xx code
+
+
+def _urllib_post(url: str, json: dict = None, headers: dict = None, timeout: float = 30,
+                 allow_redirects: bool = False):
+    """requests.post stand-in (stdlib only): JSON body, no redirects. Returns an
+    object with .status_code and .json(); HTTP errors are returned, not raised.
+    `allow_redirects` is accepted for requests compatibility; redirects are never followed."""
+    data = _json.dumps(json).encode("utf-8")
+    req = urllib.request.Request(url, data=data, method="POST",
+                                 headers={**(headers or {}), "Content-Type": "application/json"})
+    opener = urllib.request.build_opener(_NoRedirect)
+    try:
+        with opener.open(req, timeout=timeout) as resp:
+            status, raw = resp.status, resp.read()
+    except urllib.error.HTTPError as exc:
+        status, raw = exc.code, exc.read() or b""
+    return SimpleNamespace(status_code=status,
+                           json=lambda: _json.loads(raw.decode("utf-8")))
+
+
 def notify_api(url: str, body: dict, headers: dict, post: Callable = None,
                sleep: Callable = time.sleep) -> str:
     """POST the result to the backend. Returns '' on success, else a short reason.
@@ -259,7 +293,7 @@ def notify_api(url: str, body: dict, headers: dict, post: Callable = None,
     Retries connection errors and 5xx (3 attempts). Never echoes response bodies,
     headers or exception messages.
     """
-    post = post or requests.post
+    post = post or (requests.post if requests is not None else _urllib_post)
     reason = ""
     for attempt in range(3):
         if attempt:
@@ -284,6 +318,12 @@ def notify_api(url: str, body: dict, headers: dict, post: Callable = None,
 def _status(ids, state: str, credit_used: int, result_line: str, environ) -> tuple:
     """Close the backend execution (execution_id = txn). Does not touch Blob, so
     it also works when the run folder is missing or the agent is unsupported."""
+    try:  # first, so the hooks never send a second update for this run
+        STATUS_MARKER.parent.mkdir(parents=True, exist_ok=True)
+        STATUS_MARKER.write_text(f"{state} {time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())}\n",
+                                 encoding="utf-8")
+    except OSError:
+        pass
     url = environ.get("STATUS_API_URL", "")
     if not url:
         return 0, "STATUS_API_URL not set, API not called"

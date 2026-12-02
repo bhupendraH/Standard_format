@@ -4,18 +4,17 @@
       "Bash(python3 blob.py pull:*)",
       "Bash(python3 blob.py put:*)",
       "Bash(python3 blob.py status:*)",
-      "Bash(bash setup.sh)",
-      "Bash(python3 hook_probe.py show)"
+      "Bash(bash setup.sh)"
     ]
   },
   "hooks": {
-    "SessionStart": [
+    "StopFailure": [
       {
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/hook_probe.py\" record",
-            "timeout": 30
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/run_guard.py\"",
+            "timeout": 120
           }
         ]
       }
