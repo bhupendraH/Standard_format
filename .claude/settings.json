@@ -4,8 +4,7 @@
       "Bash(python3 blob.py pull:*)",
       "Bash(python3 blob.py put:*)",
       "Bash(python3 blob.py status:*)",
-      "Bash(bash setup.sh)",
-      "Bash(claude -p /usage --max-turns 1 --no-session-persistence)"
+      "Bash(bash setup.sh)"
     ]
   }
 }
