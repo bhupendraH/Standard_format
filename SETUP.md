@@ -10,6 +10,7 @@ reconciliation itself:
 | `RUNNER.md` | **how** a cloud run works: download, find files, deliver, report |
 | `blob.py` | the only way the run touches Blob; reads stay in the run folder, writes stay in its output folder |
 | `setup.sh` | installs Python packages and (best effort) LibreOffice |
+| `usage.py` | reads the Claude account's 5-hour usage at the start and end of a run, for the final reply |
 
 The task clones `main`: push changes to these files before firing.
 
@@ -41,7 +42,8 @@ is one. A re-run overwrites it.
 - Network access: allowed domains `login.microsoftonline.com`,
   `botiqblobuat.blob.core.windows.net` and
   `bmagentsuat-agaca0dyaxc3d0ds.centralindia-01.azurewebsites.net` (the
-  backend API), plus "Allow package managers" (pip and apt for LibreOffice).
+  backend API), `api.anthropic.com` (Claude usage, `usage.py`), plus "Allow
+  package managers" (pip and apt for LibreOffice).
 - Environment variables (anyone using the environment can read them):
 
   | Variable | Value |
@@ -93,6 +95,30 @@ Content-Type: application/json
   starts, or dies before `status`, sends nothing.
 - If the routine key has been shared anywhere (chat, screenshots), ask the
   backend team for a new one.
+
+## Claude usage
+
+Every run reads the Claude account's 5-hour session usage twice with
+`usage.py`: first thing (`python3 usage.py start`) and just before `blob.py
+status` (`python3 usage.py end`). Both lines end the session's final reply:
+
+```
+USAGE start five_hour=14.0 precise=13.3 resets_at=2026-12-02T09:10:00.087333+00:00
+USAGE end five_hour=16.0 precise=15.4 resets_at=2026-12-02T09:10:00.087333+00:00
+```
+
+- `five_hour` is the percentage the usage page shows (rounded up),
+  `precise` the exact percentage, `resets_at` when the window resets (UTC).
+  They are for the whole Claude account, so runs that overlap share them.
+- The token comes from `~/.claude/.credentials.json` (`claudeAiOauth`), else
+  the `CLAUDE_CODE_OAUTH_TOKEN` environment variable. It is never printed and
+  is sent only to `api.anthropic.com` (no redirects).
+- `USAGE_UNAVAILABLE <start|end> <reason>` means it could not be read: `no
+  token`, `token expired`, `HTTP <code>`, `network <error>` (for example
+  `api.anthropic.com` not in the allowed domains), `unexpected response`.
+  The run carries on either way; `usage.py` always exits 0.
+- The endpoint (`/api/oauth/usage`) is undocumented and may change.
+- Locally: `python usage.py start` uses your own Claude Code login.
 
 ## Saved prompt
 
@@ -165,6 +191,7 @@ Set the four `AZURE_*` variables above plus `AZURE_CLIENT_SECRET` in the shell
 .\myenv\Scripts\python.exe -m pytest -q
 ```
 
-They cover `blob.py` only (path limits, output folder, backend status call, error
-lines). The reconciliation itself is defined by `instructions.txt` and has no
+They cover `blob.py` (path limits, output folder, backend status call, error
+lines) and `usage.py` (token sources, output line, failures, no redirects).
+The reconciliation itself is defined by `instructions.txt` and has no
 automated tests: review a run's workbook before relying on a changed instruction.
