@@ -18,6 +18,9 @@ by design:
 
 Downloading the run folder with `python3 blob.py pull 'T' 'A' 'X' work/run` is
 the intended first step of every run; `python3 blob.py put` and
-`python3 blob.py status` deliver the result and report it to the backend. See
+`python3 blob.py status` deliver the result and report it to the backend.
+`python3 usage.py start|end` reads the Claude account's 5-hour usage for the
+final reply; it is the only thing that reads the Claude login token, and it
+never prints it. See
 `RUNNER.md` for the full procedure and `instructions.txt` for the
 reconciliation rules.
