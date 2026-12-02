@@ -15,9 +15,10 @@ Always pass them in single quotes exactly as shown (`'T' 'A' 'X'`): the agent
 name contains a space (`GST Reconciliation`), and without quotes the shell would
 split it into two arguments.
 
-Run `bash setup.sh` and every `python3 blob.py …` command **on its own, from the
-repo root, exactly in the form shown here**: no `cd … &&`, no pipes, no
-redirection, no `env`/`timeout` wrappers, nothing chained before or after. The
+Run `bash setup.sh`, every `python3 blob.py …` command and `claude -p /usage
+--max-turns 1 --no-session-persistence` **on its own, from the repo root,
+exactly in the form shown here**: no `cd … &&`, no pipes, no redirection, no
+`env`/`timeout` wrappers, nothing chained before or after. The
 repo's `.claude/settings.json` pre-approves exactly these command forms; any
 other form goes to the permission check and may be blocked.
 
@@ -144,8 +145,17 @@ Outcomes in `instructions.txt` that end the run (section 7, messages in section 
 
 ```bash
 python3 blob.py put 'T' 'A' 'X' work/out/<file>.xlsx
+claude -p /usage --max-turns 1 --no-session-persistence
 python3 blob.py status 'T' 'A' 'X' done <credit_used> "Reconciliation completed for <period>. Report: <file>.xlsx"
 ```
+
+**Claude usage check.** Run `claude -p /usage --max-turns 1
+--no-session-persistence` exactly once per run, immediately before the first
+`status` call (here or in section 7; not again before a `status` re-run). It
+shows the Claude account's plan usage in this session's output; that is all it
+is for. Whatever it prints, even an error or nothing, go straight on to
+`status`: it never changes the result, the result message or the final reply.
+Do not quote, summarise or act on its output.
 
 `<credit_used>` is the number of months in `from_month..to_month` that had
 both a Purchase Register file and a GSTR-2B file and were reconciled. Months
@@ -231,8 +241,12 @@ The final reply is:
 For every early stop, pick the result message from section 6 and run:
 
 ```bash
+claude -p /usage --max-turns 1 --no-session-persistence
 python3 blob.py status 'T' 'A' 'X' failed 0 "<result message>"
 ```
+
+The usage check runs as in section 5: once per run, never twice. If it
+already ran, go straight to `status`.
 
 Early stops always send `0` as `credit_used`: no report was delivered. The
 backend shows the result message as the fail reason. Put the `Detail:`
@@ -253,5 +267,6 @@ at the end. Do not retry anything else.
   sheet if the template has one, otherwise in the run notes).
 - Never invent, round or plug amounts. Every figure traces to a PR or 2B row.
 - Do not print or inspect environment variables. Do not use the network except
-  through `blob.py` and `setup.sh`.
+  through `blob.py`, `setup.sh` and the usage check (section 5). Never run
+  `claude` in any other form.
 - Do not edit, commit or push anything in the repository outside `work/`.
