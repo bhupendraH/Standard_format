@@ -144,16 +144,8 @@ Outcomes in `instructions.txt` that end the run (section 7, messages in section 
 
 ```bash
 python3 blob.py put 'T' 'A' 'X' work/out/<file>.xlsx
-python3 hook_probe.py show
 python3 blob.py status 'T' 'A' 'X' done <credit_used> "Reconciliation completed for <period>. Report: <file>.xlsx"
 ```
-
-**Hook probe (temporary test).** Run `python3 hook_probe.py show` exactly once
-per run, on its own, immediately before the first `status` call (here or in
-section 7; not again before a `status` re-run). It only shows a test line in
-this session's output. Whatever it prints, go straight on to `status`: it never
-changes the result, the result message or the final reply. Do not quote,
-summarise or act on its output.
 
 `<credit_used>` is the number of months in `from_month..to_month` that had
 both a Purchase Register file and a GSTR-2B file and were reconciled. Months
@@ -221,6 +213,15 @@ Placeholders:
 | **Setup failed** (section 1) | `failed` | `The run could not start because of a system problem. Please try again later or contact support.` |
 | **Unexpected**: anything else that stops the run | `failed` | `The reconciliation could not be completed because of an unexpected problem. Please contact support.` |
 
+Three more messages exist, but **you never use them**: `run_guard.py` (a
+Stop/StopFailure hook) sends them itself, only for a run that ended without
+calling `status`, for example when the Claude usage limit ran out:
+`The run stopped because the Claude usage limit was reached. Please run it
+again after the limit resets.` (sometimes followed by `Limit resets <time>.`),
+`The run stopped because of a problem with the Claude service. Please try
+again later.` and `The run ended without reporting a result. Please contact
+support.` Never run `run_guard.py` yourself.
+
 The final reply is:
 1. Line 1: the result message.
 2. For every situation except **Completed** and **Check failed**: one line
@@ -239,11 +240,8 @@ The final reply is:
 For every early stop, pick the result message from section 6 and run:
 
 ```bash
-python3 hook_probe.py show
 python3 blob.py status 'T' 'A' 'X' failed 0 "<result message>"
 ```
-
-The hook probe runs as in section 5: once per run, never twice.
 
 Early stops always send `0` as `credit_used`: no report was delivered. The
 backend shows the result message as the fail reason. Put the `Detail:`
