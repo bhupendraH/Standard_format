@@ -1,12 +1,12 @@
-"""Report a run that ends without `blob.py status` (Claude Code Stop/StopFailure hook).
+"""Report a run whose session died on a Claude API error (Claude Code StopFailure hook).
 
-Registered in .claude/settings.json for the Stop and StopFailure hooks. Claude
-Code runs it itself, without the model, so it still runs when the account's
-usage limit has been reached and the agent can no longer act.
+Registered in .claude/settings.json for the StopFailure hook. Claude Code runs
+it itself, without the model, so it still runs when the account's usage limit
+has been reached and the agent can no longer act.
 
 What it does, once per run:
-  - Does nothing if STATUS_API_URL is not set (local sessions), if
-    `blob.py status` already ran (blob.STATUS_MARKER exists), for any other
+  - Does nothing on Windows or if STATUS_API_URL is not set (local sessions),
+    if `blob.py status` already ran (blob.STATUS_MARKER exists), for any other
     hook event, or if the run's IDs cannot be read from the session transcript.
   - Otherwise closes the backend execution through blob.py's own status call
     (same API, same body; credit_used 0) with one of these result messages:
@@ -17,12 +17,13 @@ What it does, once per run:
       StopFailure, any other error:
         "The run stopped because of a problem with the Claude service. Please
          try again later."
-      Stop (the agent finished without calling status):
-        "The run ended without reporting a result. Please contact support."
+Stop is deliberately not used: it fires at the end of every agent turn, also in
+the middle of a run that would still succeed. Runs that end without a result
+for other reasons are left to the backend's INITIATED timeout.
 
-The IDs come from the first user message in the transcript that holds a
-"transaction_id" field: the routine's fire payload. Tool results (file contents)
-are never read for IDs. Always exits 0 and prints nothing (hook output could
+The IDs come from the fire payload: the first user message holding a
+"transaction_id" field, before the agent's first reply. Tool results, system
+reminders (isMeta) and compact summaries are never read for IDs. Always exits 0 and prints nothing (hook output could
 otherwise affect the session); what happened goes to work/run_guard.log.
 """
 from __future__ import annotations
@@ -40,11 +41,11 @@ import blob  # noqa: E402
 
 LOG_FILE = Path(__file__).resolve().parent / "work" / "run_guard.log"
 MAX_LINES = 5000
+IS_WINDOWS = sys.platform == "win32"  # cloud runs are Linux; Windows = a local dev session
 
 USAGE_MSG = ("The run stopped because the Claude usage limit was reached. "
              "Please run it again after the limit resets.")
 SERVICE_MSG = "The run stopped because of a problem with the Claude service. Please try again later."
-ENDED_MSG = "The run ended without reporting a result. Please contact support."
 USAGE_ERRORS = ("rate_limit", "billing_error")
 
 
@@ -56,13 +57,15 @@ def _field(name: str):
 _TENANT, _AGENT, _TXN = _field("tenant_id"), _field("agent_name"), _field("transaction_id")
 _RESET = re.compile(
     r"\breset(?:s)?\s+(?:at\s+)?"
-    r"((?:[A-Za-z]{3} \d{1,2}, )?(?:\d{1,2}:\d{2}(?:\s?[ap]m)?|\d{1,2}\s?[ap]m))"
+    r"((?:[A-Za-z]{3} \d{1,2}, )?(?:\d{1,2}:\d{2}(?: ?[ap]m)?|\d{1,2} ?[ap]m))"
     r"(?:\s+(\([A-Za-z_/+\-]{1,40}\)))?", re.I)
 
 
 def _user_text(entry: dict) -> Optional[str]:
     """Text of a user message; None for anything else, including tool results."""
     if not isinstance(entry, dict) or entry.get("type") != "user":
+        return None
+    if entry.get("isMeta") or entry.get("isCompactSummary"):
         return None
     message = entry.get("message")
     content = message.get("content") if isinstance(message, dict) else None
@@ -86,9 +89,12 @@ def payload_ids(transcript_path: str) -> Optional[list]:
                 if n >= MAX_LINES:
                     return None
                 try:
-                    text = _user_text(json.loads(line))
+                    entry = json.loads(line)
                 except ValueError:
                     continue
+                if isinstance(entry, dict) and entry.get("type") == "assistant":
+                    return None  # the payload always comes before the agent's first reply
+                text = _user_text(entry)
                 if not text:
                     continue
                 txn = _TXN.search(text)
@@ -121,8 +127,6 @@ def reason(hook: Mapping) -> Optional[str]:
         if hook.get("error") in USAGE_ERRORS:
             return USAGE_MSG + _reset_suffix(hook.get("error_details"), hook.get("last_assistant_message"))
         return SERVICE_MSG
-    if event == "Stop":
-        return ENDED_MSG
     return None
 
 
@@ -132,6 +136,8 @@ def run(hook: Mapping, environ: Mapping[str, str], marker: Optional[Path] = None
     marker = marker or blob.STATUS_MARKER
     status = status or blob._status
     event = hook.get("hook_event_name") or "-"
+    if IS_WINDOWS:
+        return f"{event}: skipped, local Windows session"
     if not environ.get("STATUS_API_URL"):
         return f"{event}: skipped, STATUS_API_URL not set"
     message = reason(hook)

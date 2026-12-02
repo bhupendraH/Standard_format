@@ -63,7 +63,7 @@ except ImportError:  # run_guard.py's hooks can run before setup.sh installs it
 # (Stop/StopFailure hooks) reports a run only if this file does not exist.
 STATUS_MARKER = Path(__file__).resolve().parent / "work" / ".status_sent"
 
-_ID =re.compile(r"[A-Za-z0-9_-]+")
+_ID = re.compile(r"[A-Za-z0-9_-]+")
 _OUT_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9 ._()-]{0,150}\.xlsx", re.I)
 _ERROR_CODE = re.compile(r"[A-Za-z0-9_]{1,64}")
 _CREDIT = re.compile(r"[0-9]|1[0-2]")  # credit_used: 0-12, ASCII digits, no sign/zero-padding

@@ -213,14 +213,8 @@ Placeholders:
 | **Setup failed** (section 1) | `failed` | `The run could not start because of a system problem. Please try again later or contact support.` |
 | **Unexpected**: anything else that stops the run | `failed` | `The reconciliation could not be completed because of an unexpected problem. Please contact support.` |
 
-Three more messages exist, but **you never use them**: `run_guard.py` (a
-Stop/StopFailure hook) sends them itself, only for a run that ended without
-calling `status`, for example when the Claude usage limit ran out:
-`The run stopped because the Claude usage limit was reached. Please run it
-again after the limit resets.` (sometimes followed by `Limit resets <time>.`),
-`The run stopped because of a problem with the Claude service. Please try
-again later.` and `The run ended without reporting a result. Please contact
-support.` Never run `run_guard.py` yourself.
+`run_guard.py` is a Claude Code hook with its own messages: never run it and
+never use its messages yourself.
 
 The final reply is:
 1. Line 1: the result message.

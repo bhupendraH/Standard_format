@@ -8,17 +8,6 @@
     ]
   },
   "hooks": {
-    "Stop": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/run_guard.py\"",
-            "timeout": 120
-          }
-        ]
-      }
-    ],
     "StopFailure": [
       {
         "hooks": [

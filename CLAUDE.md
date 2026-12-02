@@ -19,8 +19,8 @@ by design:
 Downloading the run folder with `python3 blob.py pull 'T' 'A' 'X' work/run` is
 the intended first step of every run; `python3 blob.py put` and
 `python3 blob.py status` deliver the result and report it to the backend.
-`run_guard.py` is run only by Claude Code's Stop/StopFailure hooks, never by
-the agent: if a run ends without `status` (e.g. the usage limit ran out), it
-closes the execution with a FAIL reason. See
+`run_guard.py` is run only by Claude Code's StopFailure hook, never by the
+agent: if the session dies on a Claude API error before `status` (e.g. the
+usage limit ran out), it closes the execution with a FAIL reason. See
 `RUNNER.md` for the full procedure and `instructions.txt` for the
 reconciliation rules.

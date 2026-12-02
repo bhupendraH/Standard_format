@@ -10,7 +10,7 @@ reconciliation itself:
 | `RUNNER.md` | **how** a cloud run works: download, find files, deliver, report |
 | `blob.py` | the only way the run touches Blob; reads stay in the run folder, writes stay in its output folder |
 | `setup.sh` | installs Python packages and (best effort) LibreOffice |
-| `run_guard.py` | Stop/StopFailure hook: closes the execution if a run ends without `status` (e.g. usage limit reached) |
+| `run_guard.py` | StopFailure hook: closes the execution if the session dies on a Claude API error before `status` (e.g. usage limit reached) |
 
 The task clones `main`: push changes to these files before firing.
 
@@ -91,32 +91,39 @@ Content-Type: application/json
   call; they are only in the session's final reply.
 - `STATUS_API_URL` not set → the API is not called (the run still finishes).
 - The backend should still time out executions left `INITIATED`: a run that
-  never starts, or a session killed outright, sends nothing (see below for
-  runs that die before `status`).
+  never starts, a session killed outright, or one that ends without `status`
+  for a reason other than a Claude API error sends nothing (see below).
 - If the routine key has been shared anywhere (chat, screenshots), ask the
   backend team for a new one.
 
-## Runs that end without `status` (hooks)
+## Runs that die on a Claude API error (hook)
 
-If a run ends before the agent calls `blob.py status` (most often because the
-Claude account's usage limit ran out, so the model can no longer act), Claude
-Code itself runs `run_guard.py` from the `Stop` / `StopFailure` hooks in
-`.claude/settings.json`. It needs no Claude tokens. It sends the same update
-call as above (`FAIL`, `credit_used` 0) with one of these reasons:
+If the session dies on a Claude API error before the agent calls `blob.py
+status` (most often because the Claude account's usage limit ran out, so the
+model can no longer act), Claude Code itself runs `run_guard.py` from the
+`StopFailure` hook in `.claude/settings.json`. It needs no Claude tokens. It
+sends the same update call as above (`FAIL`, `credit_used` 0) with one of
+these reasons:
 
 | When | `agent_fail_reason` |
 |---|---|
-| The session ended on a usage-limit error (`rate_limit`, `billing_error`) | `The run stopped because the Claude usage limit was reached. Please run it again after the limit resets.` + ` Limit resets <time>.` when the error text gives one, e.g. `Limit resets 7:40pm (Asia/Calcutta).` |
-| The session ended on another Claude API error | `The run stopped because of a problem with the Claude service. Please try again later.` |
-| The agent finished without calling `status` | `The run ended without reporting a result. Please contact support.` |
+| Usage-limit error (`billing_error`, `rate_limit`) | `The run stopped because the Claude usage limit was reached. Please run it again after the limit resets.` + ` Limit resets <time>.` when the error text gives one, e.g. `Limit resets 7:40pm (Asia/Calcutta).` |
+| Any other Claude API error | `The run stopped because of a problem with the Claude service. Please try again later.` |
+
+- `Stop` is deliberately not used: it fires at the end of every agent turn,
+  also mid-run (e.g. while waiting for a background command), and would FAIL
+  runs that still succeed. `SessionEnd` hooks get only 1.5 s by default
+  (`CLAUDE_CODE_SESSIONEND_HOOKS_TIMEOUT_MS`), too little for the API call.
 
 - Exactly one update per run: `blob.py status` writes `work/.status_sent`
   before calling the API, and the hook sends nothing once that file exists.
 - The run's IDs come from the fire payload in the session transcript (the
-  first user message with a `transaction_id`), validated like `blob.py`'s; if
-  they can't be read, nothing is sent and the backend timeout applies.
-- It only acts when `STATUS_API_URL` is set, so local sessions in this repo
-  never call the backend. It always exits 0, prints nothing, and logs to
+  first user message with a `transaction_id`, before the agent's first
+  reply; never tool results, system reminders or summaries), validated like
+  `blob.py`'s; if they can't be read, nothing is sent and the backend timeout
+  applies.
+- It only acts on Linux with `STATUS_API_URL` set, so local (Windows)
+  sessions in this repo never call the backend. It always exits 0, prints nothing, and logs to
   `work/run_guard.log` (inside the run's sandbox).
 - The status call works without the `requests` package (standard library
   fallback), because a usage limit can be hit before `setup.sh` runs.
@@ -196,5 +203,5 @@ Set the four `AZURE_*` variables above plus `AZURE_CLIENT_SECRET` in the shell
 
 They cover `blob.py` (path limits, output folder, backend status call, error
 lines, status marker, stdlib fallback) and `run_guard.py` (IDs from the
-transcript, messages, one update per run). The reconciliation itself is defined by `instructions.txt` and has no
+fire payload only, messages, one update per run, local sessions skipped). The reconciliation itself is defined by `instructions.txt` and has no
 automated tests: review a run's workbook before relying on a changed instruction.
